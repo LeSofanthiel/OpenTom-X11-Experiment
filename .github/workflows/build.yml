@@ -1,0 +1,71 @@
+name: Build OpenTom
+
+# Builds the OpenTom base distribution (kernel + busybox + Nano-X/FLTK
+# stack + applications) inside the Docker builder image and uploads the
+# resulting ttsystem boot image plus the opentom_dist tree as build
+# artifacts. Pushing a tag like v2026.1 additionally publishes them as
+# a GitHub release.
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Make target to build (base, ttsystem, ...)'
+        required: false
+        default: 'base'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build OpenTom base
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      MAKE_TARGET: ${{ github.event.inputs.target || 'base' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore downloaded source tarballs
+        uses: actions/cache@v4
+        with:
+          path: Downloads
+          key: opentom-downloads-v1
+
+      - name: Build OpenTom in Docker
+        run: ./docker-build.sh "$MAKE_TARGET"
+
+      - name: Collect build artifacts
+        run: |
+          mkdir -p dist
+          cp build/ttsystem dist/ttsystem
+          tar -czf dist/opentom_dist.tar.gz opentom_dist
+          ls -la dist
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: opentom-dist
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub release (v* tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            --title "OpenTom ${{ github.ref_name }}" \
+            --generate-notes \
+            dist/* 
