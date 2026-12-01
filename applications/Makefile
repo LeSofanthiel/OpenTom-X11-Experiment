@@ -45,9 +45,9 @@ patch-%:
 	make Downloads/$(@:patch-%=%)*
 	make -C build/$(NAME) clean || echo ok
 	if ! test -d build/$(ONAME); then  cd $(TMP); { \
-				if ! tar xf $(APPS_ROOT)/Downloads/$(NAME)*; then unzip $(APPS_ROOT)/Downloads/$(NAME)*; fi; \
-			}; \
-			mv $(TMP)/$(NAME) $(APPS_ROOT)/build/$(ONAME); \
+			if ! tar xf $(APPS_ROOT)/Downloads/$(NAME)*; then unzip $(APPS_ROOT)/Downloads/$(NAME)*; fi; \
+		}; \
+		mv $(TMP)/$(NAME) $(APPS_ROOT)/build/$(ONAME); \
 	fi
 	mkdir -p build
 	cd build && diff -rupN $(ONAME) $(NAME) >../patchs/$(NAME)_$(shell date +%y%m%d%k%M).patch
@@ -56,9 +56,9 @@ clean_duplicate_patchs:
 	#
 	# Type this line to remove duplicated patchs
 	#
-	@echo 'for a in `ls patchs/* | sort -r`; do for b in `ls patchs/* | sort -r`; do if [ "$a" != "$b" ]; then if diff -q "$a" "$b" >/dev/null 2>&1; then echo removing $b ; rm "$b"; break; fi fi done done'
+	@echo 'for a in `ls patchs/* | sort -r`; do for b in `ls patchs/* | sort -r`; do if [ "$$a" != "$$b" ]; then if diff -q "$$a" "$$b" >/dev/null 2>&1; then echo removing $$b ; rm "$$b"; break; fi fi done done'
 	# To remove empty generated patchs
-	@echo 'for f in patchs/*; do s=`cat $f | wc -l`; if [ "$s" == "0" ]; then echo removing empty patch $f; rm $f; fi done'
+	@echo 'for f in patchs/*; do s=`cat $$f | wc -l`; if [ "$$s" == "0" ]; then echo removing empty patch $$f; rm $$f; fi done'
 	#
 
 clean_all:
