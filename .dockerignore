@@ -1,0 +1,20 @@
+# Keep the build context small: exclude build artefacts and CI files.
+# NOTE: Downloads/ is intentionally NOT excluded - the three vendored
+# tarballs in it are part of the build inputs.
+
+.git
+.github
+build/
+arm-sysroot/
+initramfs/
+opentom_dist/
+logs/
+dist/
+gcc-3.3.4_glibc-2.3.2/
+kernel
+tools/
+src/linux-s3c24xx/
+applications/logs/
+applications/build/
+docs/
+*.md
