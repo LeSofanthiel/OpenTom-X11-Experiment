@@ -1,9 +1,13 @@
 ######################################################################
 # OpenTom dist builder Makefile
 #
-#	version: 0.1
+#	version: 0.2 (modernised)
 #
 #	http://opentom.free.fr
+#
+#	Modernised for Docker + GitHub Actions (see README.md).
+#	The "extras" packages (games, espeak, navit, ...) have been
+#	removed; only the base distribution is built.
 #
 ######################################################################
 
@@ -15,8 +19,10 @@ else
     export $(ROOT)
 endif
 
-# Speedup compilation (choose 1~2 x number of CPU/Core)
-export JOBS=-j6
+# Speedup compilation (defaults to the number of CPU cores; override
+# with `JOBS=-jN` in the environment, like ./docker-build.sh does)
+NPROC := $(shell nproc 2>/dev/null || echo 2)
+export JOBS ?= -j$(NPROC)
 
 BUSYBOX_VER=1.22.1
 
@@ -52,23 +58,12 @@ export OBJCOPY=$(T_ARCH)-objcopy
 export CROSS_COMPILE=$(T_ARCH)-
 export ARCH=arm
 
-# Pour les progs utilisant libtool et son problème de --sysroot, créer un script dans /usr/local/bin/$(COMPILO)-gcc
-# qui contient
-# #! /bin/bash
-# exec ${CROSS}/bin/${COMPILO}-gcc --sysroot=${PREFIX} $*
-#
-# Changer PATH=/usr/local/bin:$CROSS:/usr/bin:/bin
-
 base: tools ttsystem distrib
 	@echo
 	@echo "#####################################################################################"
 	@echo "# Build of OpenTom Linux base done"
 	@echo "#"
-	@echo "# To build all others applications, type :"
-	@echo "#"
-	@echo "#       make extra (very long !)"
-	@echo "#"
-	@echo "# Else, backup your TomTom and copy it into you SDCARD :"
+	@echo "# Backup your TomTom and copy it onto your SDCARD :"
 	@echo "#"
 	@echo "#  cp build/ttsystem <dest>; cp -R $(TOMDIST) <dest>/opentom"
 	@echo "#"
@@ -76,21 +71,7 @@ base: tools ttsystem distrib
 	@echo
 
 
-extra: espeak libzip sdl_net ctorrent
-	make -C applications extra
-	make verif_dist
-	@echo
-	@echo "######################################################################################"
-	@echo "# Build of OpenTom Linux Extra apps done"
-	@echo "#"
-	@echo "######################################################################################"
-	@echo
-
-
 ttsystem: build/ttsystem
-
-tt2: build/initramfs.cpio.gz
-	mkttimage build/initramfs.cpio.gz src/TTSystem_original/ttsystem.origTomTomXL.1 >build/ttsystem
 
 build/ttsystem: build/initramfs.cpio.gz kernel/arch/arm/boot/zImage
 	mkttimage build/initramfs.cpio.gz kernel/arch/arm/boot/zImage >build/ttsystem
@@ -206,18 +187,6 @@ $(TOMDIST)/bin/dropbear: $(DOWNLOADS)/dropbear-2016.74.tar.bz2
 		cp $(ARM_APPROOT)/sbin/dropbear $(TOMDIST)/bin; \
 	}
 
-dhclient: $(TOMDIST)/bin/dhclient
-$(TOMDIST)/bin/dhclient: # work only in debian like dist...
-	cd build && apt-get source dhcp3-client && cd dhcp3-* && { \
-		./configure && make && cp work.linux-2.2/client/dhclient $(TOMDIST)/bin; \
-	}
-
-
-ctorrent: $(TOMDIST)/bin/ctorrent
-$(TOMDIST)/bin/ctorrent: $(ARM_ROOT)/usr/include/openssl/opensslconf.h $(DOWNLOADS)/ctorrent-1.3.4.tar.bz2
-	make quick-ctorrent
-	cp $(ARM_APPROOT)/bin/ctorrent $(TOMDIST)/bin
-
 
 ################
 # Libs
@@ -246,7 +215,7 @@ sdl_mixer: $(ARM_ROOT)/usr/include/SDL/SDL_mixer.h
 $(ARM_ROOT)/usr/include/SDL/SDL_mixer.h: $(DOWNLOADS)/SDL_mixer-1.2.12.tar.gz $(ARM_ROOT)/usr/include/SDL/SDL.h
 	cd build && { \
 		tar xf ../Downloads/SDL_mixer-1.2.12.tar.gz && cd SDL_mixer* && { \
-			./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) --disable-music-mod --disable-smpegtest --disable-music-mp3 --enable-music-mp3-mad-gpl >$(LOGS)/SDL_mixer.log >$(LOGS)/SDL_mixer.log; \
+			./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) --disable-music-mod --disable-smpegtest --disable-music-mp3 --enable-music-mp3-mad-gpl >$(LOGS)/SDL_mixer.log; \
 			make $(JOBS) install >>$(LOGS)/SDL_mixer.log 2>&1; \
 		} \
 	}
@@ -269,10 +238,6 @@ $(ARM_ROOT)/usr/include/SDL/SDL_ttf.h: $(DOWNLOADS)/SDL_ttf-2.0.11.tar.gz
                         make $(JOBS) install >>$(LOGS)/SDL_ttf.log; \
                 } \
         }
-
-sdl_net: $(ARM_ROOT)/usr/include/SDL/SDL_net.h
-$(ARM_ROOT)/usr/include/SDL/SDL_net.h:
-	make quick-SDL_net
 
 libmad: $(ARM_ROOT)/usr/include/mad.h
 $(ARM_ROOT)/usr/include/mad.h: $(DOWNLOADS)/libmad-0.15.1b.tar.gz
@@ -307,10 +272,10 @@ $(ARM_ROOT)/usr/include/zlib.h: $(DOWNLOADS)/zlib-1.2.11.tar.gz $(ARM_ROOT)
 tslib: $(ARM_ROOT)/usr/include/tslib.h
 $(ARM_ROOT)/usr/include/tslib.h: $(ARM_ROOT) $(DOWNLOADS)/tslib-1.0.tar.bz2
 	cd build && tar xf ../Downloads/tslib-1.0.tar.bz2 && cd tslib-1.0 && { \
-		ac_cv_func_malloc_0_nonnull=yes ./autogen.sh >/$(LOGS)/tslib.log; \
-		./configure --prefix=$(ARM_APPROOT) --host=arm-linux >>/$(LOGS)/tslib.log; \
+		ac_cv_func_malloc_0_nonnull=yes ./autogen.sh >$(LOGS)/tslib.log; \
+		./configure --prefix=$(ARM_APPROOT) --host=arm-linux >>$(LOGS)/tslib.log; \
 		mv config.h temp ; grep -v rpl_malloc >config.h <temp ; rm temp; \
-		make $(JOBS) install >>/$(LOGS)/tslib.log 2>&1 ; \
+		make $(JOBS) install >>$(LOGS)/tslib.log 2>&1 ; \
 	}
 
 nxlib: $(ARM_ROOT)/usr/include/X11/X.h
@@ -353,7 +318,7 @@ $(ARM_ROOT)/usr/include/FL/Fl.H: $(DOWNLOADS)/fltk-1.3.2-source.tar.gz $(ARM_ROO
 					--x-libraries=$(ARM_SYSROOT)/usr/lib --enable-shared --disable-gl --disable-xdbe \
 					--disable-xft --disable-xinerama --disable-largefile --with-x >$(LOGS)/fltk13.log 2>&1; \
 				sed 's/-lXext//' <makeinclude >_makeinclude; mv _makeinclude makeinclude; \
-				sed 's_\.\./fluid/fluid$$(EXEEXT).-c_fluid -c_' <test/Makefile >tmp.txt; mv tmp.txt test/Makefile; \
+				sed 's_\.\.\./fluid/fluid$$(EXEEXT).-c_fluid -c_' <test/Makefile >tmp.txt; mv tmp.txt test/Makefile; \
 			}; \
 			cd ..; \
 		fi; \
@@ -414,52 +379,13 @@ expat: $(ARM_ROOT)/usr/include/expat.h
 $(ARM_ROOT)/usr/include/expat.h: $(DOWNLOADS)/expat-2.1.0.tar.gz
 	cd build && tar xf ../Downloads/expat-2.1.0.tar.gz && cd expat-2.1.0 && { \
                 ./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH); \
-                make $(JOBS) install >/$(LOGS)/libexpat.log 2>&1; \
+                make $(JOBS) install >$(LOGS)/libexpat.log 2>&1; \
         }
-
-espeak: $(TOMDIST)/bin/espeak
-$(TOMDIST)/bin/espeak: Downloads/pa_stable_v19_20140130.tgz Downloads/espeak-1.48.02-source.zip
-	cd build && tar xf ../Downloads/pa_stable_v19_20140130.tgz && cd portaudio && { \
-		./configure --prefix=$(ARM_APPROOT) --host=arm-linux --without-alsa --with-alsa --without-jack --without-asihpi --without-winapi >$(LOGS)/pa_stable.log && \
-		make $(JOBS) install >$(LOGS)/pa_stable.log; }
-	cd build && unzip ../Downloads/espeak-1.48.02-source.zip && cd espeak-1.48* && { \
-		cp src/portaudio19.h src/portaudio.h; \
-		patch -p1 <../../patchs/espeak-1.48.01-source_opentom.patch; \
-		make -C src $(JOBS) install >$(LOGS)/espeak.log; \
-		cp $(ARM_APPROOT)/bin/espeak $(TOMDIST)/bin; \
-	}
-
-libzip: $(ARM_ROOT)/usr/include/zip.h
-$(ARM_ROOT)/usr/include/zip.h: $(DOWNLOADS)/libzip-0.11.2.tar.gz
-	cd build && tar xf ../Downloads/libzip-0.11.2.tar.gz && cd libzip-0.11.2 && { \
-		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) >$(LOGS)/libzip.log && \
-		make $(JOBS) install >>$(LOGS)/libzip.log && \
-	cp $(ARM_APPROOT)/lib/libzip/include/zipconf.h $(ARM_APPROOT)/include/; \
-	}
-
-ssl: $(ARM_ROOT)/usr/include/openssl/opensslconf.h
-$(ARM_ROOT)/usr/include/openssl/opensslconf.h: Downloads/openssl-1.0.1u.tar.gz
-	cd build && tar xf ../Downloads/openssl-1.0.1u.tar.gz && cd openssl-1.0.1u && { \
-		CC=gcc ./Configure linux-armv4 shared --prefix=$(ARM_APPROOT) >$(LOGS)/ssl.log && \
-		make >>$(LOGS)/ssl.log && \
-		INSTALL_PREFIX=/mnt/sdcard/opentom make install_sw >>$(LOGS)/ssl.log; \
-	}
-
-gtk: $(ARM_ROOT)/usr/include/gtk-1.2/gtk/gtk.h
-/usr/include/gtk-1.2/gtk/gtk.h: Downloads/gtk+-1.2.10.tar.gz
-	cd build && tar xf ../Downloads/gtk+-1.2.10.tar.gz && cd gtk+-1.2.10 && { \
-		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) --with-glib-prefix=$(ARM_APPROOT) && \
-		make install $(JOBS) >$(LOGS)/gtk1.log; \
-		sed 's#glib_libs="-L/lib#glib_libs="-L/${ARM_APPROOT}/lib#' <gtk-config | sed 's#glib_cflags="-I/include/glib-1.2 -I/lib/glib/include"#glib_cflags="-I${ARM_APPROOT}/include/glib-1.2 -I${ARM_APPROOT}/lib/glib/include"#' | sed 's#-L/usr/lib##' | sed 's#-L/lib##' >/backup/TomTom/OpenTomSDK/arm-sysroot/usr/bin/gtk-config; \
-	}
 
 
 ################
 # Apps and Tools
 ################
-
-gdb: $(ARM_ROOT)/usr/bin/gdb
-$(ARM_ROOT)/usr/bin/gdb: quick-gdb-7.1
 
 tools:
 	make -C src/tools install
@@ -508,41 +434,6 @@ $(TOMDIST)/bin/pppd: $(DOWNLOADS)/ppp-2.4.7.tar.gz
 		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) >$(LOGS)/ppp.log && \
 		make -C pppd $(JOBS) install >>$(LOGS)/ppp.log && \
 		cp $(ARM_APPROOT)/sbin/pppd $(TOMDIST)/bin/pppd; \
-	}
-
-####
-# Macro
-####
-
-quick-%:
-	make Downloads/$(@:quick-%=%)
-	cd build && { tar xf ../$(DOWNLOADS)/$(@:quick-%=%)* || unzip ../$(DOWNLOADS)/$(@:quick-%=%)*; } && cd $(@:quick-%=%)* && { \
-		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) $(CONF_ARGS) >$(LOGS)/$@.log && \
-		find . -name Makefile | while read f; do sed 's/-Wextra//' <$$f >/tmp/tmp$$$$; mv /tmp/tmp$$$$ $$f; done; \
-		make >>$(LOGS)/$@.log && \
-		make $(JOBS) install >>$(LOGS)/$@.log && { \
-			echo "#####"; \
-			echo "# Package \"$(@:quick-%=%)\" have been successfully installed in $(ARM_APPROOT)"; \
-			echo "#####"; \
-		} \
-	}
-
-quickb-%:
-	make Downloads/$(@:quickb-%=%)
-	cd build && { tar xf ../$(DOWNLOADS)/$(@:quickb-%=%)* || unzip ../$(DOWNLOADS)/$(@:quickb-%=%)*; } && cd $(@:quickb-%=%)* && { \
-		./bootstrap && \
-		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) $(CONF_ARGS) && \
-		make && \
-		make install; \
-	}
-
-quicka-%:
-	make Downloads/$(@:quicka-%=%)
-	cd build && { tar xf ../$(DOWNLOADS)/$(@:quicka-%=%)* || unzip ../$(DOWNLOADS)/$(@:quicka-%=%)*; } && cd $(@:quicka-%=%)* && { \
-		./autogen.sh && \
-		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) $(CONF_ARGS) && \
-		make && \
-		make install; \
 	}
 
 
