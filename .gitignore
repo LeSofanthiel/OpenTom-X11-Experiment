@@ -1,6 +1,19 @@
+# Build artefacts
 arm-sysroot/
 build/
 initramfs/
 logs/
 opentom_dist/
+dist/
+gcc-3.3.4_glibc-2.3.2/
+/kernel
+/tools/
 src/linux-s3c24xx/
+applications/logs/
+applications/build/
+
+# Downloaded source tarballs - the three vendored archives stay tracked
+Downloads/*
+!Downloads/expat-2.1.0.tar.gz
+!Downloads/microwin_9ffcd17.tgz
+!Downloads/nxlib_7adaf0e.tgz
