@@ -3,8 +3,7 @@ name: Build OpenTom
 # Builds the OpenTom base distribution (kernel + busybox + Nano-X/FLTK
 # stack + applications) inside the Docker builder image and uploads the
 # resulting ttsystem boot image plus the opentom_dist tree as build
-# artifacts. Pushing a tag like v2026.1 additionally publishes them as
-# a GitHub release.
+# artifacts.
 
 on:
   push:
