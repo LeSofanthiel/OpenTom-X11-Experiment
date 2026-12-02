@@ -16,6 +16,14 @@
 #
 # Environment (from get_cross_env.sh): $DOWNLOADS, $CONFIGS
 
+# get_source.sh inherits the cross environment, whose PATH starts with
+# $ARM_APPROOT/bin. Once the `curl` package itself has been built and
+# installed into the ARM sysroot, an unsqualified `curl` would resolve
+# to that ARM binary and fail with "cannot execute binary file: Exec
+# format error". This script only ever needs host tools, so pin a
+# clean, host-only PATH for everything below.
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
 set -u
 
 target="${1:-}"
