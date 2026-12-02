@@ -1,22 +1,12 @@
-# OpenTom (Working-2026)
 
-**OpenTom** is a tiny, open source Linux distribution for TomTom™ devices,
-originally created by [Clément Gerardin](http://opentom.free.fr), later revived by
-[george-hopkins](https://github.com/george-hopkins/opentom) and
-[micky-it](https://github.com/micky-it/Working-2021-OpenTom), and now modernised
-to build reproducibly with **Docker** and **GitHub Actions**.
+# OpenTom
 
-Tested device: **TomTom XL IQ Routes**. This fork keeps only the **base
-distribution** (kernel + busybox + Nano-X/FLTK stack + core applications); the
-old "extras" packages (games, espeak, navit, ...) have been removed from the
-build system.
+OpenTom is a small open source Linux distribution for TomTom™ devices. This fork aims to modernise aspects of the build system and allow for building OpenTom on more modern devices. This fork only keeps the core applications. The extras packages have been removed.
+
+
+This repo was verified working on the TomTom XL IQ Routes on December 1, 2026.
 
 [![Build OpenTom](https://github.com/LeSofanthiel/Working-2026-OpenTom/actions/workflows/build.yml/badge.svg)](https://github.com/LeSofanthiel/Working-2026-OpenTom/actions/workflows/build.yml)
-
-## Requirements
-
-- **Docker** — that's it. All build dependencies (including the 32-bit runtime
-  needed by the 2006-era TomTom cross toolchain) live inside the container.
 
 ## Building with Docker (recommended)
 
@@ -25,7 +15,7 @@ build system.
 ```
 
 This builds the builder image, then runs the full base build
-(`make base`) inside the container. A full build takes roughly 30-60 minutes
+(`make base`) inside the container. The build will take ~5 minutes
 and produces:
 
 - `build/ttsystem` — the boot image (kernel + initramfs)
@@ -60,8 +50,8 @@ source get_cross_env.sh
 
 ## Building without Docker (legacy)
 
-Docker is strongly recommended, but the classic native build still works on a
-Debian/Ubuntu-like host:
+Docker is strongly recommended, but the classic native build should still work on a
+Debian (or derivative) host:
 
 - `sudo dpkg --add-architecture i386` and install:
   `build-essential gawk m4 bison flex gettext autoconf automake autotools-dev
@@ -89,18 +79,18 @@ You can also trigger a manual build (with a custom make target) from the
 
 **Back up the original contents of your GPS storage first.**
 
-1. Copy `build/ttsystem` to the root folder of the GPS storage.
-2. Copy the contents of `opentom_dist/` to a (new) folder called `opentom` on
+1. Backup your old `ttsystem` file
+2. Replace `ttsystem` with the OpenTom `ttsystem`
+3. Copy the contents of `opentom_dist/` to a (new) folder called `opentom` on
    the storage.
-3. Unplug, reboot the device — OpenTom should start instead of the original
-   firmware.
+4. Eject the storage device from your computer. OpenTom will then load.
 
 ### On the TomTom side
 
 - The IP the GPS uses is usually `192.168.1.10` (if it does not work, try
   `192.168.1.200`).
 - When the device boots with OpenTom you can log in over Telnet as `root` via
-  USB (Linux hosts give the best compatibility).
+  USB (Linux hosts work the best).
 - Use the built-in FTP server to update files.
 - `strace` and `gdb` are available for debugging.
 
@@ -140,29 +130,6 @@ tarballs whose original FTP host vanished (`microwin_9ffcd17.tgz`,
 If a URL rots in the future, just add another mirror to the end of the
 corresponding line — the build picks it up automatically.
 
-## What changed vs. Working-2021
-
-- **Docker build environment** (`Dockerfile`) with every host dependency,
-  including i386 multiarch runtime for the prebuilt gcc-3.3.4 toolchain.
-- **GitHub Actions CI** replacing the retired CircleCI 1.0 config
-  (`circle.yml`), with artifact upload and tag-triggered releases.
-- **`docker-build.sh`** wrapper: builds the image, runs the build under
-  `linux32`, passes through `JOBS`.
-- **`configs/sources.txt`** rewritten as a manifest with mirror fallbacks;
-  **`get_source.sh`** now verifies downloads with magic bytes.
-- **Extras stripped**: games, espeak/portaudio, navit, ctorrent, libzip,
-  openssl, gtk/gdb recipes removed from both Makefiles (the vendored
-  `applications/src` apps are untouched).
-- `JOBS` now defaults to the number of CPU cores instead of hard-coded `-j6`.
-
-## Support
-
-- Original project documentation lives in `docs/`.
-- Check [opentom.free.fr](http://opentom.free.fr), the
-  [original repository](https://github.com/george-hopkins/opentom) and
-  [micky-it's Working-2021](https://github.com/micky-it/Working-2021-OpenTom)
-  for history and patches.
-
 ## License
 
-See `opentom-license.txt`.
+See `opentom-license.txt`
