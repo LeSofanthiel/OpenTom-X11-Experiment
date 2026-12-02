@@ -41,6 +41,10 @@ SDL-1.2.15.tar.gz|https://www.libsdl.org/release/SDL-1.2.15.tar.gz|https://web.a
 SDL_image-1.2.12.tar.gz|https://www.libsdl.org/projects/SDL_image/release/SDL_image-1.2.12.tar.gz|https://web.archive.org/web/2019id_/https://www.libsdl.org/projects/SDL_image/release/SDL_image-1.2.12.tar.gz
 SDL_mixer-1.2.12.tar.gz|https://www.libsdl.org/projects/SDL_mixer/release/SDL_mixer-1.2.12.tar.gz|https://web.archive.org/web/2019id_/https://www.libsdl.org/projects/SDL_mixer/release/SDL_mixer-1.2.12.tar.gz
 SDL_ttf-2.0.11.tar.gz|https://www.libsdl.org/projects/SDL_ttf/release/SDL_ttf-2.0.11.tar.gz|https://web.archive.org/web/2019id_/https://www.libsdl.org/projects/SDL_ttf/release/SDL_ttf-2.0.11.tar.gz
+# Added 2026-12: entry was lost in the manifest rewrite. Official FLTK
+# server verified (200, gzip magic, extracts to fltk-1.3.2/); the Debian
+# orig tarball is byte-identical (4260874 bytes).
+fltk-1.3.2-source.tar.gz|https://www.fltk.org/pub/fltk/1.3.2/fltk-1.3.2-source.tar.gz|http://archive.debian.org/debian/pool/main/f/fltk1.3/fltk1.3_1.3.2.orig.tar.gz
 
 ######################################################################
 # Audio / misc libraries
