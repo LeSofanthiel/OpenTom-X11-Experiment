@@ -242,7 +242,7 @@ $(ARM_ROOT)/usr/include/SDL/SDL_ttf.h: $(DOWNLOADS)/SDL_ttf-2.0.11.tar.gz
 libmad: $(ARM_ROOT)/usr/include/mad.h
 $(ARM_ROOT)/usr/include/mad.h: $(DOWNLOADS)/libmad-0.15.1b.tar.gz
 	cd build && { \
-		tar xf ../Downloads/libmad-0.15.1b.tar.gz && cd libmad* && {
+		tar xf ../Downloads/libmad-0.15.1b.tar.gz && cd libmad* && { \
 			./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) >$(LOGS)/libmad.log; \
 			make $(JOBS) install >>$(LOGS)/libmad.log 2>&1; \
 		} \
