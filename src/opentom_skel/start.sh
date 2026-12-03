@@ -1,5 +1,11 @@
 #! /bin/sh
 
+# OpenTom X11 startup script.
+#
+# Replaces the old nano-X/nanowm/nxmenu supervisor loop with
+# Xfbdev (KDrive X server on the framebuffer, tslib touchscreen
+# input) + JWM (window manager, tray + root menu).
+
 export DIST=/mnt/sdcard/opentom
 export HOME=$DIST
 
@@ -15,6 +21,9 @@ export TSLIB_CALIBFILE=$DIST/etc/pointercal
 export PATH=$PATH:$DIST/bin
 export LD_LIBRARY_PATH=$DIST/lib
 
+# The X server (and everything launched from the menu)
+export DISPLAY=:0
+
 ln -s $DIST/lib/libz.so.1 /lib/libz.so
 
 if [ ! -e /etc/profile ]; then ln -s $DIST/etc/profile /etc/profile; fi
@@ -26,9 +35,8 @@ ifconfig lo 127.0.0.1 up
 
 cd /dev
 ln -s fb fb0
-export NANOX_YRES=`fbset -s | grep geometry | if read x x yres x; then echo $yres; fi`
 
-# Verify TS is calibrated
+# Verify TS is calibrated (uses the framebuffer directly, before X starts)
 if [ ! -f $TSLIB_CALIBFILE ]; then ts_calibrate; fi
 
 cd $DIST
@@ -36,14 +44,17 @@ cd $DIST
 # Suspend when the power button is pressed or the battery is low
 power_button -b bin/suspend bin/suspend &
 
+# X server + window manager supervisor loop
+# (same idea as the old nano-X loop: restart whatever died)
 while /bin/true
 do
 	sleep 1
-	pidof nano-X || { 
-		nice -n -10 nano-X &
-		nanowm &
+	pidof Xfbdev >/dev/null || {
+		nice -n -10 Xfbdev :0 -nolisten tcp -fp $DIST/fonts/misc \
+			>$DIST/logs/X.log 2>&1 &
 	}
 	sleep 1
-	nxmenu $DIST/etc/nxmenu.cfg >$DIST/logs/nxmenu.log 2>&1
+	pidof jwm >/dev/null || {
+		jwm -f $DIST/etc/system.jwmrc >$DIST/logs/jwm.log 2>&1
+	}
 done
-

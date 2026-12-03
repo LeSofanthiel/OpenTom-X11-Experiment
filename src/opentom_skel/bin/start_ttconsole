@@ -1,6 +1,6 @@
 #! /bin/sh
 
-killall nano-X
+killall Xfbdev
 ttcalib
 $HOME/TTconsole/bin/TTconsole
 fb_reset

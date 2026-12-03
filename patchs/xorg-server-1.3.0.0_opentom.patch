@@ -1,0 +1,144 @@
+--- a/hw/kdrive/linux/linux.c
++++ b/hw/kdrive/linux/linux.c
+@@ -84,14 +84,18 @@
+     {
+ 	if ((fd = open("/dev/tty0",O_WRONLY,0)) < 0) 
+ 	{
+-	    FatalError(
+-		       "LinuxInit: Cannot open /dev/tty0 (%s)\n",
++	    ErrorF(
++		       "LinuxInit: Cannot open /dev/tty0 (%s)\n"
++		       "LinuxInit: Running without VT support\n",
+ 		       strerror(errno));
++	    return 1;
+ 	}
+ 	if ((ioctl(fd, VT_OPENQRY, &vtno) < 0) ||
+ 	    (vtno == -1))
+ 	{
+-	    FatalError("xf86OpenConsole: Cannot find a free VT\n");
++	    close(fd);
++	    ErrorF("LinuxInit: Cannot find a free VT - running without VT support\n");
++	    return 1;
+ 	}
+     }
+     close(fd);
+@@ -100,8 +104,9 @@
+ 
+     if ((LinuxConsoleFd = open(vtname, O_RDWR|O_NDELAY, 0)) < 0)
+     {
+-	FatalError("LinuxInit: Cannot open %s (%s)\n",
++	ErrorF("LinuxInit: Cannot open %s (%s) - running without VT support\n",
+ 		   vtname, strerror(errno));
++	return 1;
+     }
+ 
+     /* change ownership of the vt */
+@@ -334,7 +339,7 @@
+ {
+     if (enabled)
+ 	return;
+-    if (kdSwitchPending)
++    if (LinuxConsoleFd >= 0 && kdSwitchPending)
+     {
+ 	kdSwitchPending = FALSE;
+ 	ioctl (LinuxConsoleFd, VT_RELDISP, VT_ACKACQ);
+@@ -354,8 +359,11 @@
+     }
+ 	
+     /*
+-     * now get the VT
++     * now get the VT (skipped on VT-less kernels, where
++     * LinuxInit left LinuxConsoleFd at -1)
+      */
++    if (LinuxConsoleFd >= 0)
++    {
+     LinuxSetSwitchMode (VT_AUTO);
+     if (ioctl(LinuxConsoleFd, VT_ACTIVATE, vtno) != 0)
+     {
+@@ -370,6 +378,7 @@
+     {
+ 	FatalError("LinuxInit: KDSETMODE KD_GRAPHICS failed\n");
+     }
++    }
+     enabled = TRUE;
+ }
+ 
+@@ -379,6 +388,9 @@
+     struct vt_stat  vts;
+     int		    con;
+     
++    if (LinuxConsoleFd < 0)
++        return FALSE;
++
+     if (XK_F1 <= sym && sym <= XK_F12)
+     {
+ 	con = sym - XK_F1 + 1;
+@@ -396,11 +408,14 @@
+ static void
+ LinuxDisable (void)
+ {
+-    ioctl(LinuxConsoleFd, KDSETMODE, KD_TEXT);  /* Back to text mode ... */
+-    if (kdSwitchPending)
++    if (LinuxConsoleFd >= 0)
+     {
+-	kdSwitchPending = FALSE;
+-	ioctl (LinuxConsoleFd, VT_RELDISP, 1);
++	ioctl(LinuxConsoleFd, KDSETMODE, KD_TEXT);  /* Back to text mode ... */
++	if (kdSwitchPending)
++	{
++	    kdSwitchPending = FALSE;
++	    ioctl (LinuxConsoleFd, VT_RELDISP, 1);
++	}
+     }
+     enabled = FALSE;
+     if (LinuxApmFd >= 0)
+--- a/hw/kdrive/linux/keyboard.c
++++ b/hw/kdrive/linux/keyboard.c
+@@ -433,6 +433,8 @@
+ static void
+ LinuxKeyboardDisable (int fd, void *closure)
+ {
++    if (LinuxConsoleFd < 0)
++	return;
+     ioctl(LinuxConsoleFd, KDSKBMODE, LinuxKbdTrans);
+     tcsetattr(LinuxConsoleFd, TCSANOW, &LinuxTermios);
+ }
+@@ -440,6 +442,10 @@
+ static int
+ LinuxKeyboardInit (void)
+ {
++    /* No console keyboard on VT-less systems (e.g. TomTom Barcelona) */
++    if (LinuxConsoleFd < 0)
++	return 0;
++
+     if (!LinuxKbdType)
+ 	LinuxKbdType = KdAllocInputType ();
+ 
+--- a/hw/kdrive/fbdev/fbinit.c
++++ b/hw/kdrive/fbdev/fbinit.c
+@@ -45,7 +45,14 @@
+ void
+ InitInput (int argc, char **argv)
+ {
++#ifdef TSLIB
++    /* Touchscreen-only device: use the tslib driver as the primary
++     * mouse driver so the generic mouse driver never grabs a
++     * serial port by mistake. (OpenTom) */
++    KdInitInput (&TsFuncs, &LinuxKeyboardFuncs);
++#else
+     KdInitInput (&LinuxMouseFuncs, &LinuxKeyboardFuncs);
++#endif
+ #ifdef TOUCHSCREEN
+     KdAddMouseDriver (&TsFuncs);
+ #endif
+--- a/hw/kdrive/src/kdrive.h
++++ b/hw/kdrive/src/kdrive.h
+@@ -773,7 +773,7 @@
+ extern KdMouseFuncs	Ps2MouseFuncs;
+ extern KdMouseFuncs	BusMouseFuncs;
+ extern KdMouseFuncs	MsMouseFuncs;
+-#ifdef TOUCHSCREEN
++#if defined(TOUCHSCREEN) || defined(TSLIB)
+ extern KdMouseFuncs	TsFuncs;
+ #endif
+ extern KdKeyboardFuncs	LinuxKeyboardFuncs;

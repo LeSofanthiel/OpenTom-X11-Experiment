@@ -10,7 +10,7 @@ ln -s $DIST/etc/meminfo.boot_for_ttn /var/log/meminfo.boot
 
 mkdir -p /var/log/gl
 
-killall -TERM nano-X
+killall -TERM Xfbdev
 fb_reset
 ttcalib
 rc.restartgps

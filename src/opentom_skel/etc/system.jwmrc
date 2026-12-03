@@ -1,0 +1,131 @@
+<?xml version="1.0"?>
+
+<!-- OpenTom system.jwmrc: JWM 2.3.7 configuration for the TomTom XL
+     (480x272 landscape touchscreen, no keyboard).
+
+     Fonts are classic X11 core bitmap fonts (see fonts/misc).
+     The root menu replaces the old nxmenu launcher. -->
+
+<JWM>
+
+    <!-- The root menu: replaces nxmenu -->
+    <RootMenu height="24" onroot="123">
+
+        <Program label="File Explorer">flxplorer</Program>
+        <Program label="Image Viewer">imgv</Program>
+        <Program label="Editor">editor</Program>
+        <Separator/>
+
+        <Menu label="System">
+            <Program label="Process Killer">flkill</Program>
+            <Program label="Fonts">fonts</Program>
+            <Program label="Touch Test">ts_test</Program>
+            <Separator/>
+            <Program label="Reboot">reboot</Program>
+            <Program label="Power Off">force_reboot</Program>
+        </Menu>
+
+        <Menu label="Network">
+            <Program label="Telnet Server">/usr/sbin/telnetd -F</Program>
+            <Program label="SSH Server">start_ssh</Program>
+            <Program label="USB Net (up)">start_usb0_up</Program>
+            <Program label="USB Net (down)">start_usb0_down</Program>
+            <Program label="Show ifconfig">show_cmd ifconfig -a</Program>
+        </Menu>
+
+        <Menu label="Bluetooth">
+            <Program label="Start Bluetooth">start_bt</Program>
+            <Program label="Stop Bluetooth">stop_bt</Program>
+            <Program label="GPS Listener">start_bt_gps_listenner</Program>
+        </Menu>
+
+        <Separator/>
+        <Program label="Suspend">bin/suspend</Program>
+        <Restart label="Restart JWM"/>
+        <Exit label="Exit JWM" confirm="false"/>
+
+    </RootMenu>
+
+    <!-- Tray along the top edge: menu button, desktop toggle, task list, clock -->
+    <Tray x="0" y="0" width="480" height="24" autohide="off">
+
+        <TrayButton label="Menu">root:1</TrayButton>
+        <Spacer width="2"/>
+        <TrayButton label="_">showdesktop</TrayButton>
+        <Spacer width="2"/>
+
+        <TaskList maxwidth="150"/>
+
+        <Clock format="%H:%M"/>
+
+    </Tray>
+
+    <!-- Visual Styles (core bitmap fonts: 6x13 from fonts/misc) -->
+    <WindowStyle>
+        <Font>6x13</Font>
+        <Width>2</Width>
+        <Height>22</Height>
+        <Corner>3</Corner>
+        <Foreground>#ffffff</Foreground>
+        <Background>#404040</Background>
+        <Active>
+            <Foreground>#ffffff</Foreground>
+            <Background>#3a6ea5</Background>
+        </Active>
+    </WindowStyle>
+
+    <TrayStyle>
+        <Font>6x13</Font>
+        <Background>#303030</Background>
+        <Foreground>#ffffff</Foreground>
+    </TrayStyle>
+
+    <TaskListStyle>
+        <Font>6x13</Font>
+        <Active>
+            <Foreground>#ffffff</Foreground>
+            <Background>#3a6ea5</Background>
+        </Active>
+        <Foreground>#a0a0a0</Foreground>
+        <Background>#303030</Background>
+    </TaskListStyle>
+
+    <PagerStyle>
+        <Outline>#303030</Outline>
+        <Foreground>#a0a0a0</Foreground>
+        <Background>#303030</Background>
+    </PagerStyle>
+
+    <MenuStyle>
+        <Font>6x13</Font>
+        <Foreground>#ffffff</Foreground>
+        <Background>#303030</Background>
+        <Active>
+            <Foreground>#ffffff</Foreground>
+            <Background>#3a6ea5</Background>
+        </Active>
+    </MenuStyle>
+
+    <PopupStyle>
+        <Font>6x13</Font>
+        <Foreground>#ffffff</Foreground>
+        <Background>#3a6ea5</Background>
+    </PopupStyle>
+
+    <!-- One desktop, dark background -->
+    <Desktops width="1" height="1">
+        <Background type="solid">#111111</Background>
+    </Desktops>
+
+    <!-- Touch-friendly window behaviour -->
+    <DoubleClickSpeed>500</DoubleClickSpeed>
+    <DoubleClickDelta>16</DoubleClickDelta>
+    <FocusModel>click</FocusModel>
+    <SnapMode distance="0">none</SnapMode>
+    <MoveMode>opaque</MoveMode>
+    <ResizeMode>opaque</ResizeMode>
+
+    <!-- start.sh restarts JWM (with this file) if it ever exits -->
+    <RestartCommand>jwm -f /mnt/sdcard/opentom/etc/system.jwmrc</RestartCommand>
+
+</JWM>

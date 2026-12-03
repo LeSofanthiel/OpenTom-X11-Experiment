@@ -1,10 +1,16 @@
-
 # OpenTom
 
-OpenTom is a small open source Linux distribution for TomTom™ devices. This fork aims to modernise aspects of the build system and allow for building OpenTom on more modern devices. This fork only keeps the core applications. The extras packages have been removed.
+OpenTom is a small open source Linux distribution for TomTom(TM) devices. This fork aims to modernise aspects of the build system and allow for building OpenTom on more modern devices. This fork only keeps the core applications. The extras packages have been removed.
 
+This fork replaces the NanoWindows (Microwindows/nano-X + nxlib) graphics stack with a real X11 stack:
 
-This repo was verified working on the TomTom XL IQ Routes on December 1, 2026.
+- **X server**: KDrive `Xfbdev` from xorg-server 1.3.0.0 (2007-era, cross-compiled with the original TomTom gcc-3.3.4 toolchain), drawing directly on `/dev/fb` -- no kernel VT required (the Barcelona kernel has `CONFIG_VT` disabled)
+- **Touch input**: the server's built-in tslib driver, so `/etc/pointercal`, `ts_calibrate` on first boot and the `TSLIB_*` environment variables keep working exactly as before
+- **Window manager**: JWM 2.3.7 (tray + root menu, replaces `nanowm` + `nxmenu`)
+- **Fonts**: classic X11 core bitmap fonts (BDF), subset at build time from the `font-misc-misc`/`font-cursor-misc` tarballs into `opentom_dist/fonts/misc` by `src/tools/subset_fonts.py`
+- **Applications**: the FLTK apps (flxplorer, editor, flkill, ...) and the SDL apps (imgv) are built against the real `libX11`/`libXext` instead of the nxlib X11-emulation shim; the Nano-X-native apps (nxmenu, nxterminal, nanobrick, nxtetravex, the pixil keyboard, ...) were removed
+
+This repo was verified working on the TomTom XL IQ Routes on December 1, 2026 (Nano-X stack). The X11/JWM stack in this branch is a work in progress.
 
 [![Build OpenTom](https://github.com/LeSofanthiel/Working-2026-OpenTom/actions/workflows/build.yml/badge.svg)](https://github.com/LeSofanthiel/Working-2026-OpenTom/actions/workflows/build.yml)
 
@@ -18,8 +24,8 @@ This builds the builder image, then runs the full base build
 (`make base`) inside the container. The build will take ~5 minutes
 and produces:
 
-- `build/ttsystem` — the boot image (kernel + initramfs)
-- `opentom_dist/` — the application tree that goes on the storage card
+- `build/ttsystem` -- the boot image (kernel + initramfs)
+- `opentom_dist/` -- the application tree that goes on the storage card
 
 Other make targets can be passed directly:
 
@@ -56,6 +62,7 @@ Debian (or derivative) host:
 - `sudo dpkg --add-architecture i386` and install:
   `build-essential gawk m4 bison flex gettext autoconf automake autotools-dev
   libtool pkg-config curl patch cpio bzip2 chrpath imagemagick fluid
+  python3
   libx11-dev x11proto-dev libglib2.0-dev libncurses-dev kmod
   libc6:i386 libstdc++6:i386 zlib1g:i386`
 - Run `source get_cross_env.sh && linux32 make`
@@ -93,6 +100,37 @@ You can also trigger a manual build (with a custom make target) from the
   USB (Linux hosts work the best).
 - Use the built-in FTP server to update files.
 - `strace` and `gdb` are available for debugging.
+- X server messages go to `/mnt/sdcard/opentom/logs/X.log`, JWM messages to
+  `logs/jwm.log`; the startup log is `logs/start.log`.
+- If the touchscreen needs recalibrating, delete `opentom/etc/pointercal`
+  and reboot: `ts_calibrate` runs before the X server starts.
+
+## The X11 stack
+
+The graphics stack (all cross-built with the 2006 TomTom toolchain):
+
+```
+tslib 1.0  -->  Xfbdev (xorg-server 1.3.0.0, kdrive)  -->  /dev/fb (TTGFB)
+                      |
+                      |-- JWM 2.3.7 (window manager, tray, root menu)
+                      |-- FLTK 1.3.2 apps (flxplorer, editor, flkill, ...)
+                      `-- SDL 1.2.15 apps (imgv) -- SDL's X11 video backend
+```
+
+- The X11 client libraries are the X11R7-era versions (`libX11` 1.0.3,
+  `libXext` 1.0.2, `libXrender` 0.9.2, `libXfont` 1.2.7, `libxkbfile` 1.0.4,
+  `libfontenc` 1.0.4, `libXau`/`libXdmcp`), which have no xcb dependency.
+- `patchs/xorg-server-1.3.0.0_opentom.patch` adapts the kdrive server to
+  VT-less kernels and registers the tslib driver as the primary pointer.
+- `patchs/libX11-1.0.3_opentom_cross.patch` builds the `makekeys` host
+  utility with the host compiler when cross-compiling.
+- Fonts: BDF sources from `font-misc-misc`/`font-cursor-misc`, subset to
+  ISO8859-1 (+ ISO10646 variants of the common sizes), with a `fonts.dir`
+  that also advertises helvetica/courier/times family names so FLTK's
+  built-in font patterns resolve.
+- `start.sh` supervises `Xfbdev` + `jwm` in a restart loop (like the old
+  nano-X loop) and is also where `DISPLAY`, `LD_LIBRARY_PATH` and the
+  tslib environment are set.
 
 ## Modifying `ttsystem`
 
@@ -110,6 +148,7 @@ You can also trigger a manual build (with a custom make target) from the
 - Run `make verif_dist` from `$ROOT` to pull in any new shared libraries.
 - `make -C applications patch-<my_app_dir_name>` can generate a patch from
   your changes.
+- Add it to the JWM root menu (`src/opentom_skel/etc/system.jwmrc`).
 
 ## Source tarballs and mirrors
 
@@ -123,12 +162,16 @@ All upstream archives are listed in `configs/sources.txt`, one line per file:
 download that passes an archive magic-byte check (so an HTML error page with
 HTTP 200 is rejected instead of poisoning the build). Many 2001-2011 URLs are
 dead in 2026; working mirrors (Debian archive, GNOME, SourceForge, Savannah
-mirrors, Fedora archive, archive.org) are already wired in, and the three
-tarballs whose original FTP host vanished (`microwin_9ffcd17.tgz`,
-`nxlib_7adaf0e.tgz`, `expat-2.1.0.tar.gz`) are vendored in `Downloads/`.
+mirrors, Fedora archive, archive.org, x.org) are already wired in, and the
+tarball whose original host vanished (`expat-2.1.0.tar.gz`) is vendored in
+`Downloads/`.
+
+The X11 packages come from `www.x.org/releases/individual/...` (x.org keeps
+every old release); the Debian archive is the fallback where it carries the
+exact version.
 
 If a URL rots in the future, just add another mirror to the end of the
-corresponding line — the build picks it up automatically.
+corresponding line -- the build picks it up automatically.
 
 ## License
 

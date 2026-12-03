@@ -3,7 +3,6 @@
 .fb2	cr3
 .mp3	madplay  -a 	-20
 .html	dillo
-.blocks nanobrick.sh
 .bmp	imgv
 .gif	imgv
 .png	imgv

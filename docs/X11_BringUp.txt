@@ -1,0 +1,68 @@
+OpenTom X11/JWM bring-up checklist (TomTom XL IQ Routes)
+========================================================
+
+After flashing a build from this branch, work through this list over
+telnet (root via USB, device IP usually 192.168.1.10) and note what
+you see. Logs: /mnt/sdcard/opentom/logs/{start.log,X.log,jwm.log}.
+
+0. Boot
+   [ ] Device comes up, USB network works, telnet login works
+   [ ] First boot only: ts_calibrate ran (cross-hair targets) and
+       /mnt/sdcard/opentom/etc/pointercal exists
+
+1. X server
+   [ ] ps | grep Xfbdev shows the server running (nice -10)
+   [ ] Screen shows the JWM desktop: tray at the top with "Menu",
+       a task list and a clock; dark background below
+   [ ] cat logs/X.log -> no FatalError; expected warnings are fine:
+       - "Couldn't load XKB keymap, falling back to pre-XKB keymap"
+         (no keyboard, harmless)
+       - "LinuxInit: Cannot open /dev/tty0 ... running without VT
+         support" (expected: the Barcelona kernel has no VT)
+   [ ] ls -l /tmp/.X11-unix/ shows the X socket
+
+2. Touch input
+   [ ] Tap on the desktop opens the JWM root menu
+   [ ] Menu entries highlight under the finger; a tap launches
+   [ ] Drag on the desktop: no spurious selections (calibration ok)
+   [ ] "System" > "Touch Test" launches ts_test in a window
+       (uses tslib through X; drawing follows the pen)
+
+3. JWM window management
+   [ ] Launch File Explorer (flxplorer): window appears with
+       titlebar; drag by titlebar moves it; the task list shows it;
+       close button works; double-tap titlebar maximizes
+   [ ] Launch Image Viewer (imgv): SDL window appears (SDL X11
+       backend); fullscreen toggle if it has one
+   [ ] Launch Editor: FLTK text renders (bitmap font, 6x13)
+   [ ] "Restart JWM" reloads the config; "Exit JWM" is followed by
+       start.sh restarting it (a few seconds of empty desktop)
+
+4. Supervisor loop
+   [ ] kill $(pidof jwm)  -> JWM reappears within ~2 seconds
+   [ ] kill $(pidof Xfbdev) -> both X and JWM restart, apps of
+       course die with the server
+
+5. Fonts
+   [ ] Menu/tray/titlebar text is crisp bitmap text
+   [ ] FLTK apps show text (flxplorer file list, editor)
+
+6. Suspend / power
+   [ ] Power button suspends the device (power_button daemon)
+   [ ] After resume, touch still works; clock still updates
+
+7. Reporting
+   [ ] tar czf /tmp/logs.tgz /mnt/sdcard/opentom/logs/ and pull it
+       over FTP/telnet
+   [ ] Note free memory: free  (X + JWM use ~4-6 MB)
+   [ ] Note CPU load on the desktop: top  (should be ~0%)
+
+Known limitations of this first cut
+-----------------------------------
+- No on-screen keyboard (the old pixil keyboard was Nano-X native);
+  text entry is telnet-only for now
+- No terminal app on screen (nxterminal was Nano-X native)
+- Bitmap fonts only; Xft/fontconfig can be added later
+- Landscape only; portrait needs a kdrive -rotate experiment
+- No VNC remote view (the old microwin VNC server is gone);
+  use the serial/telnet console and logs instead

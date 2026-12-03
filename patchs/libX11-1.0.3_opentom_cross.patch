@@ -1,0 +1,36 @@
+--- a/src/Makefile.am
++++ b/src/Makefile.am
+@@ -377,9 +377,13 @@
+ 
+ KEYSYMDEF=@KEYSYMDEF@
+ 
+-ks_tables.h: $(KEYSYMDEF) $(top_builddir)/src/util/makekeys$(EXEEXT)
+-	$(top_builddir)/src/util/makekeys < $(KEYSYMDEF) > ks_tables_h
++# OpenTom cross-compile fix: makekeys must run on the build host.
++# Build it with the host gcc instead of the (ARM) target compiler.
++ks_tables.h: $(KEYSYMDEF)
++	gcc -I$(top_srcdir)/include -o ks_makekeys $(top_srcdir)/src/util/makekeys.c
++	./ks_makekeys < $(KEYSYMDEF) > ks_tables_h
+ 	mv ks_tables_h $@
++	rm -f ks_makekeys
+ 
+ $(top_builddir)/src/util/makekeys$(EXEEXT): force
+ 	cd util; $(MAKE)
+--- a/src/Makefile.in
++++ b/src/Makefile.in
+@@ -1169,9 +1169,13 @@
+ .c.ii:
+ 	$(COMPILE) -E -o $@ `test -f '$<' || echo '$(srcdir)/'`$<
+ 
+-ks_tables.h: $(KEYSYMDEF) $(top_builddir)/src/util/makekeys$(EXEEXT)
+-	$(top_builddir)/src/util/makekeys < $(KEYSYMDEF) > ks_tables_h
++# OpenTom cross-compile fix: makekeys must run on the build host.
++# Build it with the host gcc instead of the (ARM) target compiler.
++ks_tables.h: $(KEYSYMDEF)
++	gcc -I$(top_srcdir)/include -o ks_makekeys $(top_srcdir)/src/util/makekeys.c
++	./ks_makekeys < $(KEYSYMDEF) > ks_tables_h
+ 	mv ks_tables_h $@
++	rm -f ks_makekeys
+ 
+ $(top_builddir)/src/util/makekeys$(EXEEXT): force
+ 	cd util; $(MAKE)

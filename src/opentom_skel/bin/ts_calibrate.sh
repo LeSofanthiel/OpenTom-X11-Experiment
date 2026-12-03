@@ -1,6 +1,5 @@
 #! /bin/sh
 
-killall -STOP nxmenu
-killall -QUIT nano-X
+killall -TERM jwm
+killall -TERM Xfbdev
 ts_calibrate
-killall -CONT nxmenu
