@@ -191,8 +191,9 @@ $(TOMDIST)/bin/dropbear: $(DOWNLOADS)/dropbear-2016.74.tar.bz2
 # the shared libraries the device tree actually needs.
 #
 # The plain header/client packages share one generic rule at the
-# bottom of this section; libX11, libXfont, xorg-server and JWM
-# have dedicated rules with extra flags or patches.
+# bottom of this section; libfontenc, libX11, libXfont, xorg-server
+# and JWM have dedicated rules with extra dependencies, flags or
+# patches.
 ########################################################################
 
 # header-only packages and simple client libraries built with the
@@ -204,7 +205,8 @@ X11_PKGS =	\
 	fixesproto-4.0 damageproto-1.1.0 compositeproto-0.3.1 \
 	scrnsaverproto-1.1.0 xf86dgaproto-2.0.3 xf86miscproto-0.9.3 \
 	xf86vidmodeproto-2.2.2 xf86bigfontproto-1.2.0 xtrans-1.0.3 \
-	libXau-1.0.3 libXdmcp-1.0.2 libfontenc-1.0.4 \
+	xineramaproto-1.1.2 videoproto-2.2.2 recordproto-1.13.2 \
+	libXau-1.0.3 libXdmcp-1.0.2 \
 	libXext-1.0.2 libXrender-0.9.2 libxkbfile-1.0.4
 
 # extra stamp prerequisites per package (dependency graph)
@@ -226,12 +228,16 @@ xf86dgaproto-2.0.3_EXTRADEPS  =
 xf86miscproto-0.9.3_EXTRADEPS =
 xf86vidmodeproto-2.2.2_EXTRADEPS=
 xf86bigfontproto-1.2.0_EXTRADEPS=
+xineramaproto-1.1.2_EXTRADEPS=
+videoproto-2.2.2_EXTRADEPS=
+recordproto-1.13.2_EXTRADEPS=
 xtrans-1.0.3_EXTRADEPS        = xproto-7.0.7
 libXau-1.0.3_EXTRADEPS        = xproto-7.0.7
 libXdmcp-1.0.2_EXTRADEPS      = xproto-7.0.7
-libfontenc-1.0.4_EXTRADEPS    = xproto-7.0.7 fontsproto-2.0.2
 libXext-1.0.2_EXTRADEPS       = xproto-7.0.7 xextproto-7.0.2 libX11-1.0.3
+libXext-1.0.2_EXTRACONF      = --disable-malloc0returnsnull
 libXrender-0.9.2_EXTRADEPS    = xproto-7.0.7 renderproto-0.9.2 libX11-1.0.3
+libXrender-0.9.2_EXTRACONF   = --disable-malloc0returnsnull
 libxkbfile-1.0.4_EXTRADEPS    = xproto-7.0.7 kbproto-1.0.3 libX11-1.0.3
 
 libs: x11_libs tslib sdl fltk13 extra_libs
@@ -246,23 +252,39 @@ $$(STAMP)/$(1): $$(DOWNLOADS)/$(1).tar.bz2 $$(ARM_ROOT) $$(foreach dep,$(2),$$(S
 	mkdir -p build $$(STAMP)
 	cd build && tar xf ../Downloads/$(1).tar.bz2
 	cd build/$(1) && { \
-		./configure --prefix=$$(ARM_APPROOT) --host=$$(T_ARCH) >$$(LOGS)/$(1).log 2>&1 && \
+		./configure --prefix=$$(ARM_APPROOT) --host=$$(T_ARCH) $(3) >$$(LOGS)/$(1).log 2>&1 && \
 		make $$(JOBS) install >>$$(LOGS)/$(1).log 2>&1; }
 	touch $$(STAMP)/$(1)
 endef
 
-$(foreach pkg,$(X11_PKGS),$(eval $(call X11_BUILD,$(pkg),$(strip $($(pkg)_EXTRADEPS)))))
+$(foreach pkg,$(X11_PKGS),$(eval $(call X11_BUILD,$(pkg),$(strip $($(pkg)_EXTRADEPS)),$(strip $($(pkg)_EXTRACONF)))))
+
+# libfontenc: encparse.c includes zlib.h unconditionally, while its
+# configure only does a non-fatal AC_CHECK_LIB(z, gzclose) - without
+# zlib in the sysroot the build dies deep inside the per-package log.
+# Dedicated rule so zlib is built and installed first.
+$(STAMP)/libfontenc-1.0.4: $(DOWNLOADS)/libfontenc-1.0.4.tar.bz2 $(ARM_ROOT) \
+                $(STAMP)/xproto-7.0.7 $(STAMP)/fontsproto-2.0.2 \
+                $(ARM_ROOT)/usr/include/zlib.h
+	mkdir -p build $(STAMP)
+	cd build && tar xf ../Downloads/libfontenc-1.0.4.tar.bz2
+	cd build/libfontenc-1.0.4 && { \
+		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) >$(LOGS)/libfontenc-1.0.4.log 2>&1 && \
+		make $(JOBS) install >>$(LOGS)/libfontenc-1.0.4.log 2>&1; }
+	touch $(STAMP)/libfontenc-1.0.4
 
 # libX11: needs the cross patch for the makekeys host utility
 $(STAMP)/libX11-1.0.3: $(DOWNLOADS)/libX11-1.0.3.tar.bz2 $(ARM_ROOT) \
 		$(STAMP)/xproto-7.0.7 $(STAMP)/xextproto-7.0.2 $(STAMP)/xtrans-1.0.3 \
-		$(STAMP)/kbproto-1.0.3 $(STAMP)/bigreqsproto-1.0.2 $(STAMP)/xcmiscproto-1.1.2 \
+		$(STAMP)/kbproto-1.0.3 $(STAMP)/inputproto-1.4.2.1 \
+		$(STAMP)/bigreqsproto-1.0.2 $(STAMP)/xcmiscproto-1.1.2 \
 		$(STAMP)/libXau-1.0.3 $(STAMP)/libXdmcp-1.0.2
 	mkdir -p build $(STAMP)
 	cd build && tar xf ../Downloads/libX11-1.0.3.tar.bz2
 	cd build/libX11-1.0.3 && { \
 		patch -p1 <$(ROOT)/patchs/libX11-1.0.3_opentom_cross.patch && \
-		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) >$(LOGS)/libX11.log 2>&1 && \
+		ac_cv_func_mmap_fixed_mapped=yes \
+		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) --disable-malloc0returnsnull >$(LOGS)/libX11.log 2>&1 && \
 		make $(JOBS) install >>$(LOGS)/libX11.log 2>&1; }
 	touch $(STAMP)/libX11-1.0.3
 
@@ -275,7 +297,8 @@ $(STAMP)/libXfont-1.2.7: $(DOWNLOADS)/libXfont-1.2.7.tar.bz2 $(ARM_ROOT) \
 	mkdir -p build $(STAMP)
 	cd build && tar xf ../Downloads/libXfont-1.2.7.tar.bz2
 	cd build/libXfont-1.2.7 && { \
-		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) >$(LOGS)/libXfont.log 2>&1 && \
+		patch -p1 <$(ROOT)/patchs/libXfont-1.2.7_ft_isdigit.patch && \
+		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) --disable-fontcache >$(LOGS)/libXfont.log 2>&1 && \
 		make $(JOBS) install >>$(LOGS)/libXfont.log 2>&1; }
 	touch $(STAMP)/libXfont-1.2.7
 
@@ -311,6 +334,9 @@ $(ARM_APPROOT)/lib/pkgconfig/tslib-0.0.pc: $(ARM_APPROOT)/include/tslib.h
 # - the sed disables Xephyr: upstream 1.3.0.0 decides to build it
 #   purely on pkg-config availability, and our sysroot satisfies
 #   that check by accident.
+# - the second sed defuses the AC_CHECK_FILE cross-guard for the
+#   sgml defs.ent doc file: it is fatal when cross compiling, and
+#   the docs are not built anyway (BUILDDOCS defaults to no).
 ################
 
 xserver: $(ARM_APPROOT)/bin/Xfbdev
@@ -325,6 +351,8 @@ $(ARM_APPROOT)/bin/Xfbdev: $(DOWNLOADS)/xorg-server-1.3.0.0.tar.bz2 \
 		$(STAMP)/scrnsaverproto-1.1.0 $(STAMP)/xf86dgaproto-2.0.3 $(STAMP)/xf86miscproto-0.9.3 \
 		$(STAMP)/xf86vidmodeproto-2.2.2 $(STAMP)/xf86bigfontproto-1.2.0 \
 		$(STAMP)/inputproto-1.4.2.1 $(STAMP)/kbproto-1.0.3 $(STAMP)/xextproto-7.0.2 \
+		$(STAMP)/xineramaproto-1.1.2 $(STAMP)/videoproto-2.2.2 \
+		$(STAMP)/recordproto-1.13.2 \
 		$(STAMP)/xproto-7.0.7 $(STAMP)/xtrans-1.0.3 $(STAMP)/libfontenc-1.0.4 \
 		$(STAMP)/libxkbfile-1.0.4 \
 		$(STAMP)/libXfont-1.2.7 \
@@ -336,6 +364,7 @@ $(ARM_APPROOT)/bin/Xfbdev: $(DOWNLOADS)/xorg-server-1.3.0.0.tar.bz2 \
 	cd build/xorg-server-1.3.0.0 && { \
 		patch -p1 <$(ROOT)/patchs/xorg-server-1.3.0.0_opentom.patch && \
 		sed -i 's/xephyr="yes"/xephyr="no"/' configure && \
+		sed -i 's/test "$cross_compiling" = yes \&\&/false \&\&/' configure && \
 		./configure --prefix=$(ARM_APPROOT) --host=arm-linux \
 			--enable-kdrive --enable-tslib \
 			--disable-xorg --disable-xnest --disable-xvfb --disable-dmx \
