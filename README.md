@@ -12,7 +12,7 @@ This fork replaces the NanoWindows (Microwindows/nano-X + nxlib) graphics stack 
 
 This repo was verified working on the TomTom XL IQ Routes on December 1, 2026 (Nano-X stack). The X11/JWM stack in this branch is a work in progress.
 
-[![Build OpenTom](https://github.com/LeSofanthiel/Working-2026-OpenTom/actions/workflows/build.yml/badge.svg)](https://github.com/LeSofanthiel/Working-2026-OpenTom/actions/workflows/build.yml)
+[![Build OpenTom](https://github.com/LeSofanthiel/OpenTom-X11-Experiment/actions/workflows/build.yml/badge.svg)](https://github.com/LeSofanthiel/OpenTom-X11-Experiment/actions/workflows/build.yml)
 
 ## Building with Docker (recommended)
 

@@ -1,8 +1,6 @@
 export DIST=/mnt/sdcard/opentom
 export HOME=$DIST
 
-export NANOX_YRES=272
-
 export FRAMEBUFFER=/dev/fb
 export TSLIB_CONSOLEDEVICE=none
 export TSLIB_FBDEVICE=/dev/fb

@@ -8,7 +8,7 @@ name: Build OpenTom
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, x11-jwm]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
