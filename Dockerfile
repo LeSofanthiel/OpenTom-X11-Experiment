@@ -27,6 +27,7 @@ RUN set -eux; \
         chrpath \
         imagemagick \
         fluid \
+        python3 \
         libx11-dev x11proto-dev \
         libglib2.0-dev \
         libncurses-dev \

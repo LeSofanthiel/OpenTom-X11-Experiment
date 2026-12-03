@@ -1,15 +1,24 @@
-######################################################################
+########################################################################
 # OpenTom dist builder Makefile
 #
-#	version: 0.2 (modernised)
+#	version: 0.3 (X11/JWM experiment)
 #
 #	http://opentom.free.fr
 #
 #	Modernised for Docker + GitHub Actions (see README.md).
-#	The "extras" packages (games, espeak, navit, ...) have been
-#	removed; only the base distribution is built.
+#	Graphics stack: the Microwindows/nano-X + nxlib stack has been
+#	replaced with a real X11 stack: KDrive Xfbdev (xorg-server
+#	1.3.0.0, tslib touchscreen input, runs on /dev/fb without
+#	kernel VT support) plus JWM as the window manager.  FLTK and
+#	SDL are now built against the real libX11/libXext instead of
+#	the nxlib shim.
 #
-######################################################################
+#	X11 package versions are deliberately from the 2006-2007 era
+#	(modular X11R7.x) so they cross-compile with the TomTom
+#	gcc-3.3.4/glibc-2.3.2 toolchain.  libX11 1.0.x has no xcb
+#	dependency, which keeps the dependency tree small.
+#
+##########################################################################
 
 # Sanity checks
 
@@ -57,6 +66,9 @@ export OBJCOPY=$(T_ARCH)-objcopy
 
 export CROSS_COMPILE=$(T_ARCH)-
 export ARCH=arm
+
+# Stamp files for the X11 stack (avoids re-running configure+make)
+STAMP=build/stamps
 
 base: tools ttsystem distrib
 	@echo
@@ -157,24 +169,6 @@ build/busybox-$(BUSYBOX_VER)/.config:
 
 distrib: libs apps verif_dist
 
-nano-X: tslib build/microwin/src $(ARM_ROOT)/usr/include/microwin/nano-X.h
-$(ARM_ROOT)/usr/include/microwin/nano-X.h: $(ARM_ROOT)/usr/include/zlib.h $(ARM_ROOT)/usr/include/jpeglib.h $(ARM_ROOT)/usr/include/freetype2/freetype/freetype.h $(ARM_ROOT)/usr/include/png.h
-	cd build/microwin/src && { \
-		make >$(LOGS)/nanox.log 2>&1 && \
-		make install >>$(LOGS)/nanox.log 2>&1 && \
-		cp bin/convb* $(ARM_APPROOT)/bin; \
-	}
-
-build/microwin/src: $(DOWNLOADS)/microwin_9ffcd17.tgz
-	cd build && { \
-		if ! test -d microwin; then \
-			tar xf ../Downloads/microwin_9ffcd17.tgz; \
-		else \
-			touch microwin/src; \
-		fi; \
-		cd microwin && patch -p1 <$(ROOT)/patchs/microwin_git_opentom.patch; \
-	}
-
 dropbear: $(TOMDIST)/bin/dropbear
 $(TOMDIST)/bin/dropbear: $(DOWNLOADS)/dropbear-2016.74.tar.bz2
 	cd build && tar xf ../Downloads/dropbear-2016.74.tar.bz2 && cd dropbear* && { \
@@ -188,19 +182,209 @@ $(TOMDIST)/bin/dropbear: $(DOWNLOADS)/dropbear-2016.74.tar.bz2
 	}
 
 
+########################################################################
+# X11 stack (replaces the old Microwindows / nxlib stack)
+#
+# All packages come from the modular X11R7 releases (2006-2007),
+# contemporary with the gcc-3.3.4 toolchain.  They are installed
+# into the ARM sysroot ($(ARM_APPROOT)); `verif_dist` later copies
+# the shared libraries the device tree actually needs.
+#
+# The plain header/client packages share one generic rule at the
+# bottom of this section; libX11, libXfont, xorg-server and JWM
+# have dedicated rules with extra flags or patches.
+########################################################################
+
+# header-only packages and simple client libraries built with the
+# generic rule
+X11_PKGS =	\
+	xproto-7.0.7 xextproto-7.0.2 kbproto-1.0.3 inputproto-1.4.2.1 \
+	bigreqsproto-1.0.2 xcmiscproto-1.1.2 resourceproto-1.0.2 \
+	fontsproto-2.0.2 renderproto-0.9.2 randrproto-1.2.1 \
+	fixesproto-4.0 damageproto-1.1.0 compositeproto-0.3.1 \
+	scrnsaverproto-1.1.0 xf86dgaproto-2.0.3 xf86miscproto-0.9.3 \
+	xf86vidmodeproto-2.2.2 xf86bigfontproto-1.2.0 xtrans-1.0.3 \
+	libXau-1.0.3 libXdmcp-1.0.2 libfontenc-1.0.4 \
+	libXext-1.0.2 libXrender-0.9.2 libxkbfile-1.0.4
+
+# extra stamp prerequisites per package (dependency graph)
+xproto-7.0.7_EXTRADEPS        =
+xextproto-7.0.2_EXTRADEPS     =
+kbproto-1.0.3_EXTRADEPS       =
+inputproto-1.4.2.1_EXTRADEPS  =
+bigreqsproto-1.0.2_EXTRADEPS  =
+xcmiscproto-1.1.2_EXTRADEPS   =
+resourceproto-1.0.2_EXTRADEPS =
+fontsproto-2.0.2_EXTRADEPS    =
+renderproto-0.9.2_EXTRADEPS   =
+randrproto-1.2.1_EXTRADEPS    =
+fixesproto-4.0_EXTRADEPS      =
+damageproto-1.1.0_EXTRADEPS   =
+compositeproto-0.3.1_EXTRADEPS= fixesproto-4.0
+scrnsaverproto-1.1.0_EXTRADEPS=
+xf86dgaproto-2.0.3_EXTRADEPS  =
+xf86miscproto-0.9.3_EXTRADEPS =
+xf86vidmodeproto-2.2.2_EXTRADEPS=
+xf86bigfontproto-1.2.0_EXTRADEPS=
+xtrans-1.0.3_EXTRADEPS        = xproto-7.0.7
+libXau-1.0.3_EXTRADEPS        = xproto-7.0.7
+libXdmcp-1.0.2_EXTRADEPS      = xproto-7.0.7
+libfontenc-1.0.4_EXTRADEPS    = xproto-7.0.7 fontsproto-2.0.2
+libXext-1.0.2_EXTRADEPS       = xproto-7.0.7 xextproto-7.0.2 libX11-1.0.3
+libXrender-0.9.2_EXTRADEPS    = xproto-7.0.7 renderproto-0.9.2 libX11-1.0.3
+libxkbfile-1.0.4_EXTRADEPS    = xproto-7.0.7 kbproto-1.0.3 libX11-1.0.3
+
+libs: x11_libs tslib sdl fltk13 extra_libs
+
+x11_libs: $(X11_PKGS:%=$(STAMP)/%) $(STAMP)/libX11-1.0.3 $(STAMP)/libXfont-1.2.7
+
+.PHONY: x11_libs xserver jwm
+
+# generic rule for the simple X11 packages
+define X11_BUILD
+$$(STAMP)/$(1): $$(DOWNLOADS)/$(1).tar.bz2 $$(ARM_ROOT) $$(foreach dep,$(2),$$(STAMP)/$$(dep))
+	mkdir -p build $$(STAMP)
+	cd build && tar xf ../Downloads/$(1).tar.bz2
+	cd build/$(1) && { \
+		./configure --prefix=$$(ARM_APPROOT) --host=$$(T_ARCH) >$$(LOGS)/$(1).log 2>&1 && \
+		make $$(JOBS) install >>$$(LOGS)/$(1).log 2>&1; }
+	touch $$(STAMP)/$(1)
+endef
+
+$(foreach pkg,$(X11_PKGS),$(eval $(call X11_BUILD,$(pkg),$(strip $($(pkg)_EXTRADEPS)))))
+
+# libX11: needs the cross patch for the makekeys host utility
+$(STAMP)/libX11-1.0.3: $(DOWNLOADS)/libX11-1.0.3.tar.bz2 $(ARM_ROOT) \
+		$(STAMP)/xproto-7.0.7 $(STAMP)/xextproto-7.0.2 $(STAMP)/xtrans-1.0.3 \
+		$(STAMP)/kbproto-1.0.3 $(STAMP)/bigreqsproto-1.0.2 $(STAMP)/xcmiscproto-1.1.2 \
+		$(STAMP)/libXau-1.0.3 $(STAMP)/libXdmcp-1.0.2
+	mkdir -p build $(STAMP)
+	cd build && tar xf ../Downloads/libX11-1.0.3.tar.bz2
+	cd build/libX11-1.0.3 && { \
+		patch -p1 <$(ROOT)/patchs/libX11-1.0.3_opentom_cross.patch && \
+		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) >$(LOGS)/libX11.log 2>&1 && \
+		make $(JOBS) install >>$(LOGS)/libX11.log 2>&1; }
+	touch $(STAMP)/libX11-1.0.3
+
+# libXfont: needs freetype + zlib + fontenc in the sysroot first
+$(STAMP)/libXfont-1.2.7: $(DOWNLOADS)/libXfont-1.2.7.tar.bz2 $(ARM_ROOT) \
+		$(STAMP)/xproto-7.0.7 $(STAMP)/fontsproto-2.0.2 $(STAMP)/xtrans-1.0.3 \
+		$(STAMP)/libfontenc-1.0.4 \
+		$(ARM_ROOT)/usr/include/freetype2/freetype/freetype.h \
+		$(ARM_ROOT)/usr/include/zlib.h
+	mkdir -p build $(STAMP)
+	cd build && tar xf ../Downloads/libXfont-1.2.7.tar.bz2
+	cd build/libXfont-1.2.7 && { \
+		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) >$(LOGS)/libXfont.log 2>&1 && \
+		make $(JOBS) install >>$(LOGS)/libXfont.log 2>&1; }
+	touch $(STAMP)/libXfont-1.2.7
+
+################
+# tslib (touchscreen library; feeds the X server input driver)
+################
+
+tslib: $(ARM_APPROOT)/include/tslib.h $(ARM_APPROOT)/lib/pkgconfig/tslib-0.0.pc
+
+$(ARM_APPROOT)/include/tslib.h: $(ARM_ROOT) $(DOWNLOADS)/tslib-1.0.tar.bz2
+	cd build && tar xf ../Downloads/tslib-1.0.tar.bz2 && cd tslib-1.0 && { \
+		ac_cv_func_malloc_0_nonnull=yes ./autogen.sh >$(LOGS)/tslib.log; \
+		./configure --prefix=$(ARM_APPROOT) --host=arm-linux >>$(LOGS)/tslib.log; \
+		mv config.h temp ; grep -v rpl_malloc >config.h <temp ; rm temp; \
+		make $(JOBS) install >>$(LOGS)/tslib.log 2>&1 ; \
+	}
+
+# xorg-server's configure looks for the pkg-config module "tslib-0.0",
+# but tslib 1.0 installs "tslib.pc" -> provide the alias
+$(ARM_APPROOT)/lib/pkgconfig/tslib-0.0.pc: $(ARM_APPROOT)/include/tslib.h
+	cp $(ARM_APPROOT)/lib/pkgconfig/tslib.pc $(ARM_APPROOT)/lib/pkgconfig/tslib-0.0.pc
+
+################
+# X server: KDrive Xfbdev from xorg-server 1.3.0.0
+#
+# - --enable-tslib: touchscreen input through tslib (uses the
+#   TSLIB_* environment variables set by start.sh, including the
+#   /etc/pointercal calibration written by ts_calibrate).
+# - the OpenTom patch (patchs/xorg-server-1.3.0.0_opentom.patch)
+#   makes the server run on kernels without VT support (the TomTom
+#   Barcelona kernel has CONFIG_VT disabled) and makes the tslib
+#   driver the primary mouse driver.
+# - the sed disables Xephyr: upstream 1.3.0.0 decides to build it
+#   purely on pkg-config availability, and our sysroot satisfies
+#   that check by accident.
+################
+
+xserver: $(ARM_APPROOT)/bin/Xfbdev
+
+$(ARM_APPROOT)/bin/Xfbdev: $(DOWNLOADS)/xorg-server-1.3.0.0.tar.bz2 \
+		$(ARM_ROOT) \
+		$(STAMP)/libX11-1.0.3 $(STAMP)/libXext-1.0.2 $(STAMP)/libXrender-0.9.2 \
+		$(STAMP)/libXau-1.0.3 $(STAMP)/libXdmcp-1.0.2 \
+		$(STAMP)/fontsproto-2.0.2 $(STAMP)/renderproto-0.9.2 $(STAMP)/randrproto-1.2.1 \
+		$(STAMP)/fixesproto-4.0 $(STAMP)/damageproto-1.1.0 $(STAMP)/compositeproto-0.3.1 \
+		$(STAMP)/xcmiscproto-1.1.2 $(STAMP)/bigreqsproto-1.0.2 $(STAMP)/resourceproto-1.0.2 \
+		$(STAMP)/scrnsaverproto-1.1.0 $(STAMP)/xf86dgaproto-2.0.3 $(STAMP)/xf86miscproto-0.9.3 \
+		$(STAMP)/xf86vidmodeproto-2.2.2 $(STAMP)/xf86bigfontproto-1.2.0 \
+		$(STAMP)/inputproto-1.4.2.1 $(STAMP)/kbproto-1.0.3 $(STAMP)/xextproto-7.0.2 \
+		$(STAMP)/xproto-7.0.7 $(STAMP)/xtrans-1.0.3 $(STAMP)/libfontenc-1.0.4 \
+		$(STAMP)/libxkbfile-1.0.4 \
+		$(STAMP)/libXfont-1.2.7 \
+		$(ARM_APPROOT)/lib/pkgconfig/tslib-0.0.pc \
+		$(ARM_ROOT)/usr/include/freetype2/freetype/freetype.h \
+		$(ARM_ROOT)/usr/include/zlib.h
+	mkdir -p build $(STAMP)
+	cd build && tar xf ../Downloads/xorg-server-1.3.0.0.tar.bz2
+	cd build/xorg-server-1.3.0.0 && { \
+		patch -p1 <$(ROOT)/patchs/xorg-server-1.3.0.0_opentom.patch && \
+		sed -i 's/xephyr="yes"/xephyr="no"/' configure && \
+		./configure --prefix=$(ARM_APPROOT) --host=arm-linux \
+			--enable-kdrive --enable-tslib \
+			--disable-xorg --disable-xnest --disable-xvfb --disable-dmx \
+			--disable-xwin --disable-xephyr --disable-xsdl --disable-xorgcfg \
+			--disable-xprint --disable-dri --disable-glx \
+			--disable-xv --disable-xvmc --disable-dga \
+			--disable-xtrap --disable-record --disable-xinerama \
+			--disable-composite --disable-xace --disable-xcsecurity \
+			--disable-appgroup --disable-xevie --disable-cup --disable-evi \
+			--disable-multibuffer --disable-fontcache --disable-xf86bigfont \
+			--disable-screensaver --disable-install-setuid \
+			--with-default-font-path=/mnt/sdcard/opentom/fonts/misc \
+			>$(LOGS)/xserver.log 2>&1 && \
+		make $(JOBS) install >>$(LOGS)/xserver.log 2>&1; }
+	touch $(STAMP)/xorg-server-1.3.0.0
+
+################
+# JWM window manager (replaces nanowm + nxmenu)
+################
+
+jwm: $(ARM_APPROOT)/bin/jwm
+
+$(ARM_APPROOT)/bin/jwm: $(DOWNLOADS)/jwm-2.3.7.tar.xz \
+		$(ARM_ROOT) $(STAMP)/libX11-1.0.3 $(STAMP)/libXext-1.0.2 $(STAMP)/libXrender-0.9.2
+	mkdir -p build
+	cd build && tar xf ../Downloads/jwm-2.3.7.tar.xz
+	cd build/jwm-2.3.7 && { \
+		CFLAGS="$(CFLAGS) -std=gnu99" \
+		./configure --prefix=$(ARM_APPROOT) --host=$(T_ARCH) \
+			--sysconfdir=$(ARM_APPROOT)/etc \
+			--x-includes=$(ARM_SYSROOT)/usr/include \
+			--x-libraries=$(ARM_SYSROOT)/usr/lib \
+			--disable-xft --disable-fribidi --disable-nls \
+			--disable-xpm --disable-jpeg --disable-png \
+			--disable-cairo --disable-rsvg --disable-xinerama \
+			>$(LOGS)/jwm.log 2>&1 && \
+		make $(JOBS) >>$(LOGS)/jwm.log 2>&1 && \
+		make install >>$(LOGS)/jwm.log 2>&1; }
+
 ################
 # Libs
 ################
 
-libs: nano-X sdl fltk13 extra_libs
-
 extra_libs: sdl_mixer sdl_image sdl_ttf libmad glib1 glib2 bluez-libs curl libid3tag expat
 
 sdl: $(ARM_ROOT)/usr/include/SDL/SDL.h
-$(ARM_ROOT)/usr/include/SDL/SDL.h: $(DOWNLOADS)/SDL-1.2.15.tar.gz $(ARM_ROOT)/usr/include/microwin/nano-X.h
+$(ARM_ROOT)/usr/include/SDL/SDL.h: $(DOWNLOADS)/SDL-1.2.15.tar.gz $(STAMP)/libXext-1.0.2
 	cd build && tar xf ../Downloads/SDL-1.2.15.tar.gz && cd SDL-1.2.15 && { \
-		patch -p1 <../../patchs/SDL-1.2.1_opentom.patch && \
-		./configure --prefix=$(ARM_APPROOT) --host=arm-linux --disable-joystick --disable-cdrom --disable-alsa --disable-esd --disable-pulseaudio --disable-arts --disable-nas --disable-diskaudio --disable-mintaudio --disable-nasm --disable-altivec --disable-ipod --disable-video-x11 --disable-dga --disable-video-x11-vm --disable-video-x11-xv --disable-video-x11-xme --disable-video-x11-xrandr --disable-video-photon --disable-video-carbon --disable-cocoa --disable-ps2gs  --disable-ps3  --disable-ggi  --disable-svga  --disable-vgl  --disable-wscons --disable-video-aalib --disable-video-directfb --disable-video-caca --disable-video-qtopia --disable-video-picogui --disable-video-xbios --disable-video-gem --disable-video-opengl --disable-osmesa-shared --disable-screensaver --disable-directx --disable-atari-ldg  --enable-video-nanox --enable-nanox-share-memory --disable-video-fbcon >$(LOGS)/sdl.log; \
+		./configure --prefix=$(ARM_APPROOT) --host=arm-linux --disable-joystick --disable-cdrom --disable-alsa --disable-esd --disable-pulseaudio --disable-arts --disable-nas --disable-diskaudio --disable-mintaudio --disable-nasm --disable-altivec --disable-ipod --disable-dga --disable-video-x11-vm --disable-video-x11-xv --disable-video-x11-xme --disable-video-x11-xrandr --disable-video-photon --disable-video-carbon --disable-cocoa --disable-ps2gs  --disable-ps3  --disable-ggi  --disable-svga  --disable-vgl  --disable-wscons --disable-video-aalib --disable-video-directfb --disable-video-caca --disable-video-qtopia --disable-video-picogui --disable-video-xbios --disable-video-gem --disable-video-opengl --disable-osmesa-shared --disable-screensaver --disable-directx --disable-atari-ldg  --enable-video-x11 --disable-video-fbcon >$(LOGS)/sdl.log; \
 		make $(JOBS) install >>$(LOGS)/sdl.log 2>&1 ; \
 	}
 
@@ -269,55 +453,26 @@ $(ARM_ROOT)/usr/include/zlib.h: $(DOWNLOADS)/zlib-1.2.11.tar.gz $(ARM_ROOT)
 		make $(JOBS) install >>$(LOGS)/zlib.log 2>&1 ; \
 	}
 
-tslib: $(ARM_ROOT)/usr/include/tslib.h
-$(ARM_ROOT)/usr/include/tslib.h: $(ARM_ROOT) $(DOWNLOADS)/tslib-1.0.tar.bz2
-	cd build && tar xf ../Downloads/tslib-1.0.tar.bz2 && cd tslib-1.0 && { \
-		ac_cv_func_malloc_0_nonnull=yes ./autogen.sh >$(LOGS)/tslib.log; \
-		./configure --prefix=$(ARM_APPROOT) --host=arm-linux >>$(LOGS)/tslib.log; \
-		mv config.h temp ; grep -v rpl_malloc >config.h <temp ; rm temp; \
-		make $(JOBS) install >>$(LOGS)/tslib.log 2>&1 ; \
-	}
-
-nxlib: $(ARM_ROOT)/usr/include/X11/X.h
-$(ARM_ROOT)/usr/include/X11/X.h: build/nxlib $(ARM_ROOT)/usr/include/microwin/nano-X.h
-	cd build/nxlib && { \
-		make $(JOBS) >$(LOGS)/nxlib.log 2>&1 && \
-		make $(JOBS) install >>$(LOGS)/nxlib.log 2>&1 && \
-                cp -R X11 /usr/include/X11/cursorfont.h $(ARM_SYSROOT)/usr/include; \
-		cat $(CONFIGS)/x11.pc | sed 's#ARM_APPROOT#$(ARM_APPROOT)#' >$(ARM_APPROOT)/lib/pkgconfig/x11.pc; \
-		cat $(CONFIGS)/xext.pc | sed 's#ARM_APPROOT#$(ARM_APPROOT)#' >$(ARM_APPROOT)/lib/pkgconfig/xext.pc; \
-	}
-	cd $(ARM_ROOT)/usr/lib && ln -s libX11.so libX11.so.0
-
-
-build/nxlib: $(DOWNLOADS)/nxlib_7adaf0e.tgz
-	cd build && { \
-                if ! test -d nxlib; then \
-                        tar xf ../Downloads/nxlib_7adaf0e.tgz; \
-                else \
-                        touch nxlib; \
-		fi; \
-                cd nxlib && patch -p1 <$(ROOT)/patchs/nxlib_git_opentom.patch; \
-		cp -Rf /usr/include/X11 .; \
-	}
-
-
+# The OpenTom touch-UI patch is applied with -l (ignore whitespace):
+# its context lines carry slightly different leading whitespace than
+# the pristine FLTK tree, which patch(1) would otherwise reject.
 fltk13: $(ARM_ROOT)/usr/include/FL/Fl.H
-$(ARM_ROOT)/usr/include/FL/Fl.H: $(DOWNLOADS)/fltk-1.3.2-source.tar.gz $(ARM_ROOT)/usr/include/X11/X.h
+$(ARM_ROOT)/usr/include/FL/Fl.H: $(DOWNLOADS)/fltk-1.3.2-source.tar.gz $(STAMP)/libXext-1.0.2
 	if ! test -x /usr/bin/fluid; then \
 		echo You need Fluid on you system to build FLTK\(arm\); \
 		false; \
 	fi
-	cp /usr/include/X11/Xlocale.h /usr/include/X11/cursorfont.h /usr/include/X11/Xmd.h $(ARM_SYSROOT)/usr/include/X11/
 	cd build && { \
 		if ! test -d fltk-1.3.2*; then \
 			tar xf ../Downloads/fltk-1.3.2-source.tar.gz && cd fltk-1.3.2 && { \
-				patch -p1 <../../patchs/fltk-1.3.2_opentom_nxlib.patch; \
+				patch -p1 -l <../../patchs/fltk-1.3.2_opentom_x11.patch; \
 				mogrify -resize 50% test/pixmaps/black*.xbm test/pixmaps/white*.xbm; \
-				./configure --prefix=$(ARM_SYSROOT)/usr --host=arm-linux --x-includes=$(ARM_SYSROOT)/usr/include \
-					--x-libraries=$(ARM_SYSROOT)/usr/lib --enable-shared --disable-gl --disable-xdbe \
-					--disable-xft --disable-xinerama --disable-largefile --with-x >$(LOGS)/fltk13.log 2>&1; \
-				sed 's/-lXext//' <makeinclude >_makeinclude; mv _makeinclude makeinclude; \
+				./configure --prefix=$(ARM_SYSROOT)/usr --host=arm-linux \
+					--enable-shared --disable-gl --disable-xft --disable-xdbe \
+					--disable-xinerama --disable-largefile --with-x \
+					--x-includes=$(ARM_SYSROOT)/usr/include \
+					--x-libraries=$(ARM_SYSROOT)/usr/lib \
+					>$(LOGS)/fltk13.log 2>&1; \
 				sed 's_\.\./fluid/fluid$$(EXEEXT).-c_fluid -c_' <test/Makefile >tmp.txt; mv tmp.txt test/Makefile; \
 			}; \
 			cd ..; \
@@ -395,15 +550,25 @@ tools:
 apps: $(TOMDIST) tool_apps dropbear
 	make -C applications install
 
-$(TOMDIST): nano-X
+$(TOMDIST): $(ARM_APPROOT)/bin/Xfbdev $(ARM_APPROOT)/bin/jwm build/stamps/fonts
 	mkdir -p $(TOMDIST)
 	mkdir -p $(TOMDIST)/logs
-	cp -R src/opentom_skel/* $(TOMDIST)/
-	cp $(ARM_APPROOT)/bin/nano-X $(TOMDIST)/bin
-	cd build/microwin/src/bin && cp nanowm setportrait nxeyes nxclock nxroach nxmag nxview slider vnc $(TOMDIST)/bin
+	cp -R src/opentom_skel/. $(TOMDIST)/
+	cp $(ARM_APPROOT)/bin/Xfbdev $(TOMDIST)/bin
+	cp $(ARM_APPROOT)/bin/jwm $(TOMDIST)/bin
 	mkdir -p $(TOMDIST)/lib/ts/
 	cp -R $(ARM_SYSROOT)/usr/lib/ts/*.so $(TOMDIST)/lib/ts/
 	cp $(ARM_SYSROOT)/usr/bin/ts_calibrate $(ARM_SYSROOT)/usr/bin/ts_test  $(TOMDIST)/bin
+
+# X11 core bitmap fonts: subset the ISO10646-1 BDF sources from the
+# upstream X11 font packages into fonts/misc (classic misc font set,
+# .bdf.gz, plus helvetica/courier/times family rows for FLTK)
+build/stamps/fonts: $(DOWNLOADS)/font-misc-misc-1.0.0.tar.bz2 $(DOWNLOADS)/font-cursor-misc-1.0.0.tar.bz2
+	mkdir -p build/stamps $(TOMDIST)
+	python3 src/tools/subset_fonts.py $(TOMDIST)/fonts/misc \
+		$(DOWNLOADS)/font-misc-misc-1.0.0.tar.bz2 \
+		$(DOWNLOADS)/font-cursor-misc-1.0.0.tar.bz2
+	touch build/stamps/fonts
 
 tool_apps: csrinit bluez-utils pppd
 

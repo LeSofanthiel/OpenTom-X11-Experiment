@@ -1,5 +1,4 @@
-TOOLS=	espeakdsp dogfeed nxloadmon flkill flmessage nxlight \
-	nx_bat_monitor_console nx_bat_monitor \
+TOOLS=	espeakdsp dogfeed flkill flmessage \
 	power_button editor fonts flchoose
 
 all: $(TOOLS)
@@ -11,7 +10,7 @@ clean:
 	rm -f $(TOOLS)
 
 %: %.c
-	$(CC) -o $@ -I$(ROOT)/kernel/include $@.c -lnano-X
+	$(CC) -o $@ -I$(ROOT)/kernel/include $@.c
 
 %: %.cxx
 	$(CXX) -o $@ $@.cxx -lfltk -lfltk_images
