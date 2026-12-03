@@ -14,6 +14,11 @@ export PKG_CONFIG_LIBDIR=$ARM_APPROOT/lib
 export PKG_CONFIG_PATH=$ARM_APPROOT/lib/pkgconfig
 export DOWNLOADS=Downloads
 
+# Package rules redirect their output into $ROOT/logs; create it up
+# front so a parallel `make -j` cannot race the kernel rule's mkdir
+# (the kernel rule used to be the first one to create it).
+mkdir -p "$ROOT/logs"
+
 # Choix du Cross GCC
 #if [ "old" == "$1" ]; then
 

@@ -364,7 +364,7 @@ $(ARM_APPROOT)/bin/Xfbdev: $(DOWNLOADS)/xorg-server-1.3.0.0.tar.bz2 \
 	cd build/xorg-server-1.3.0.0 && { \
 		patch -p1 <$(ROOT)/patchs/xorg-server-1.3.0.0_opentom.patch && \
 		sed -i 's/xephyr="yes"/xephyr="no"/' configure && \
-		sed -i 's/test "$cross_compiling" = yes \&\&/false \&\&/' configure && \
+		sed -i 's/test "$$cross_compiling" = yes \&\&/false \&\&/' configure && \
 		./configure --prefix=$(ARM_APPROOT) --host=arm-linux \
 			--enable-kdrive --enable-tslib \
 			--disable-xorg --disable-xnest --disable-xvfb --disable-dmx \
