@@ -1,0 +1,18 @@
+--- a/src/FreeType/fttools.c	2026-12-03 21:13:46.705306489 +0000
++++ b/src/FreeType/fttools.c	2026-12-03 21:13:46.705306489 +0000
+@@ -43,11 +43,10 @@
+ #include FT_TRUETYPE_IDS_H
+ #include "ft.h"
+ 
+-/* backward compatibility hack */
+-#if (FREETYPE_VERSION < 2001008)
+-# ifndef ft_isdigit
+-#  define ft_isdigit isdigit
+-# endif
++/* backward compatibility hack: freetype 2.3.x provides ft_isdigit
++   only in its internal headers, so always provide the fallback. */
++#ifndef ft_isdigit
++# define ft_isdigit isdigit
+ #endif
+ 
+ #ifndef LSBFirst
